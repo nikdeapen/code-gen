@@ -1,7 +1,7 @@
 use crate::java::types::Members;
 use crate::java::{
-    Access, CommentType, Field, Function, JavaType, Var, WithAccess, WithAnnotations, WithComments,
-    WithFields, WithFunctions, WithImplements, WithVarParams,
+    Access, CommentType, Constructor, Field, Function, JavaType, Var, WithAccess, WithAnnotations,
+    WithComments, WithConstructors, WithFields, WithFunctions, WithImplements, WithVarParams,
 };
 use crate::{CodeBuffer, IsEmpty, Statement, WithName};
 
@@ -10,6 +10,7 @@ use crate::{CodeBuffer, IsEmpty, Statement, WithName};
 /// # Note
 /// - Its parameters are its components.
 /// - Its fields must be `static`.
+/// - Its constructors are usually compact. (see [Constructor::is_compact])
 pub struct Record {
     comments: Vec<String>,
     annotations: Vec<String>,
@@ -115,6 +116,16 @@ impl WithFields for Record {
     }
 }
 
+impl WithConstructors for Record {
+    fn constructors(&self) -> &[Constructor] {
+        self.members.constructors.as_slice()
+    }
+
+    fn add_constructor(&mut self, constructor: Constructor) {
+        self.members.constructors.push(constructor);
+    }
+}
+
 impl WithFunctions for Record {
     fn functions(&self) -> &[Function] {
         self.members.functions.as_slice()
@@ -198,6 +209,21 @@ mod tests {
         assert_eq!(
             b.peek(),
             "    record Color(int tagNumber) {\n        static final Color RED = new Color(1);\n\n        boolean isKnown() {\n            return this.tagNumber == 1;\n        }\n    }\n"
+        );
+    }
+
+    #[test]
+    fn record_with_a_compact_constructor() {
+        let r: Record = Record::from("Name")
+            .with_param(("value", "String"))
+            .with_constructor(
+                Constructor::from("Name")
+                    .with_compact(true)
+                    .with_semi("Objects.requireNonNull(value)"),
+            );
+        assert_eq!(
+            r.to_code(),
+            "record Name(String value) {\n    Name {\n        Objects.requireNonNull(value);\n    }\n}\n"
         );
     }
 }

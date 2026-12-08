@@ -1,6 +1,6 @@
 use crate::java::{
-    Access, CommentType, JavaType, Modifier, Var, WithAccess, WithComments, WithJavaType,
-    WithModifiers,
+    Access, CommentType, JavaType, Modifier, Var, WithAccess, WithAnnotations, WithComments,
+    WithJavaType, WithModifiers,
 };
 use crate::{CodeBuffer, Expression, Statement, WithName};
 use std::collections::BTreeSet;
@@ -12,6 +12,7 @@ use std::collections::BTreeSet;
 #[derive(Clone, Ord, PartialOrd, Eq, PartialEq, Hash, Debug)]
 pub struct Field {
     comments: Vec<String>,
+    annotations: Vec<String>,
     access: Access,
     modifiers: BTreeSet<Modifier>,
     var: Var,
@@ -22,6 +23,7 @@ impl<V: Into<Var>> From<V> for Field {
     fn from(var: V) -> Self {
         Self {
             comments: Vec::default(),
+            annotations: Vec::default(),
             access: Access::default(),
             modifiers: BTreeSet::default(),
             var: var.into(),
@@ -40,6 +42,19 @@ impl WithComments for Field {
         S: Into<String>,
     {
         self.comments.push(comment.into());
+    }
+}
+
+impl WithAnnotations for Field {
+    fn annotations(&self) -> &[String] {
+        self.annotations.as_slice()
+    }
+
+    fn add_annotation<S>(&mut self, annotation: S)
+    where
+        S: Into<String>,
+    {
+        self.annotations.push(annotation.into());
     }
 }
 
@@ -106,6 +121,7 @@ impl Field {
 impl Statement for Field {
     fn write(&self, b: &mut CodeBuffer, level: usize) {
         self.write_comments(CommentType::Doc, b, level);
+        self.write_annotations(b, level);
         b.indent(level);
         self.write_access(b);
         self.write_modifiers(b);
@@ -128,6 +144,12 @@ mod tests {
     fn simple_field() {
         let f: Field = Field::from(("x", JavaPrimitive::Int));
         assert_eq!(f.to_code(), "int x;\n");
+    }
+
+    #[test]
+    fn annotated_field() {
+        let f: Field = Field::from(("x", JavaPrimitive::Int)).with_annotation("Deprecated");
+        assert_eq!(f.to_code(), "@Deprecated\nint x;\n");
     }
 
     #[test]
