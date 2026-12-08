@@ -8,6 +8,7 @@ use crate::{CodeBuffer, Expression, Literal, Statement};
 #[derive(Default)]
 pub struct WhenStatement {
     is_return: bool,
+    assignment: Option<String>,
     subject: Option<Box<dyn Expression>>,
     when_cases: Vec<WhenCase>,
 }
@@ -16,6 +17,7 @@ impl<E: 'static + Expression> From<E> for WhenStatement {
     fn from(expression: E) -> Self {
         Self {
             is_return: false,
+            assignment: None,
             subject: Some(Box::new(expression)),
             when_cases: Vec::default(),
         }
@@ -43,6 +45,12 @@ impl WhenStatement {
         self.is_return
     }
 
+    /// Gets the variable the statement assigns the value of the `when` to.
+    #[must_use]
+    pub fn assignment(&self) -> Option<&str> {
+        self.assignment.as_deref()
+    }
+
     /// Gets the cases.
     #[must_use]
     pub fn when_cases(&self) -> &[WhenCase] {
@@ -62,6 +70,28 @@ impl WhenStatement {
     #[must_use]
     pub fn with_return(mut self) -> Self {
         self.set_return();
+        self
+    }
+}
+
+impl WhenStatement {
+    //! Assignment
+
+    /// Sets the `variable` the statement assigns the value of the `when` to. (ex: `x = when {`)
+    pub fn set_assignment<S>(&mut self, variable: S)
+    where
+        S: Into<String>,
+    {
+        self.assignment = Some(variable.into());
+    }
+
+    /// Sets the `variable` the statement assigns the value of the `when` to. (ex: `x = when {`)
+    #[must_use]
+    pub fn with_assignment<S>(mut self, variable: S) -> Self
+    where
+        S: Into<String>,
+    {
+        self.set_assignment(variable);
         self
     }
 }
@@ -87,6 +117,10 @@ impl Statement for WhenStatement {
         b.indent(level);
         if self.is_return {
             b.write("return ");
+        }
+        if let Some(assignment) = &self.assignment {
+            b.write(assignment);
+            b.write(" = ");
         }
         b.write("when ");
         if let Some(subject) = &self.subject {
@@ -142,6 +176,19 @@ mod tests {
         assert_eq!(
             b.peek(),
             "    return when (x) {\n        0 -> \"zero\"\n        else -> \"other\"\n    }\n"
+        );
+    }
+
+    #[test]
+    fn when_with_assignment() {
+        let s = WhenStatement::from("x")
+            .with_assignment("y")
+            .with_when_case(WhenCase::from("0").with_expression("\"zero\""))
+            .with_when_case(WhenCase::from("else").with_expression("\"other\""));
+        assert_eq!(s.assignment(), Some("y"));
+        assert_eq!(
+            s.to_code(),
+            "y = when (x) {\n    0 -> \"zero\"\n    else -> \"other\"\n}\n"
         );
     }
 

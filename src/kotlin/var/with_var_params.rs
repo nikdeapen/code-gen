@@ -1,5 +1,5 @@
+use crate::CodeBuffer;
 use crate::kotlin::Var;
-use crate::{CodeBuffer, Expression};
 
 /// An element with variable parameters.
 pub trait WithVarParams: Sized {
@@ -21,13 +21,13 @@ pub trait WithVarParams: Sized {
         self
     }
 
-    /// Writes the parameters.
+    /// Writes the parameters, with their default values.
     fn write_params(&self, b: &mut CodeBuffer) {
         if let Some((first, rest)) = self.params().split_first() {
-            first.write(b);
+            first.write_param(b);
             for param in rest {
                 b.write(", ");
-                param.write(b);
+                param.write_param(b);
             }
         }
     }
@@ -64,5 +64,13 @@ mod tests {
             .with_param(("x", "Int"))
             .with_param(("y", "String"));
         assert_eq!(code(&s), "x: Int, y: String");
+    }
+
+    #[test]
+    fn params_with_default_values() {
+        let s = Signature::from("f")
+            .with_param(("x", "Int"))
+            .with_param(Var::from(("y", "String?")).with_default_value("null"));
+        assert_eq!(code(&s), "x: Int, y: String? = null");
     }
 }

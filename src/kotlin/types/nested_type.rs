@@ -1,9 +1,10 @@
-use crate::kotlin::{Class, Interface, Object};
+use crate::kotlin::{Class, EnumClass, Interface, Object};
 use crate::{CodeBuffer, Statement};
 
 /// A type declared in another type.
 pub enum NestedType {
     Class(Class),
+    EnumClass(EnumClass),
     Interface(Interface),
     Object(Object),
 }
@@ -11,6 +12,12 @@ pub enum NestedType {
 impl From<Class> for NestedType {
     fn from(class: Class) -> Self {
         Self::Class(class)
+    }
+}
+
+impl From<EnumClass> for NestedType {
+    fn from(enum_class: EnumClass) -> Self {
+        Self::EnumClass(enum_class)
     }
 }
 
@@ -30,6 +37,7 @@ impl Statement for NestedType {
     fn write(&self, b: &mut CodeBuffer, level: usize) {
         match self {
             Self::Class(class) => class.write(b, level),
+            Self::EnumClass(enum_class) => enum_class.write(b, level),
             Self::Interface(interface) => interface.write(b, level),
             Self::Object(object) => object.write(b, level),
         }
@@ -44,6 +52,12 @@ mod tests {
     fn nested_class() {
         let t = NestedType::from(Class::from("Circle"));
         assert_eq!(t.to_code(), "class Circle\n");
+    }
+
+    #[test]
+    fn nested_enum_class() {
+        let t = NestedType::from(EnumClass::from("Known"));
+        assert_eq!(t.to_code(), "enum class Known\n");
     }
 
     #[test]
