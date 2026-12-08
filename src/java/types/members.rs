@@ -1,4 +1,6 @@
-use crate::java::{Constructor, Field, Function, NestedType, SignatureDec, WithComments};
+use crate::java::{
+    Constructor, Field, Function, NestedType, SignatureDec, WithAnnotations, WithComments,
+};
 use crate::{CodeBuffer, IsEmpty, Statement};
 
 /// The members of a type declaration.
@@ -22,7 +24,8 @@ impl Members {
     fn in_order(&self) -> Vec<(&dyn Statement, bool)> {
         let mut members: Vec<(&dyn Statement, bool)> = Vec::default();
         for field in &self.fields {
-            members.push((field, field.comments().is_empty()));
+            let is_one_line: bool = field.comments().is_empty() && field.annotations().is_empty();
+            members.push((field, is_one_line));
         }
         for constructor in &self.constructors {
             members.push((constructor, false));

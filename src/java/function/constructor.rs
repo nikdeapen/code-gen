@@ -9,6 +9,7 @@ pub struct Constructor {
     comments: Vec<String>,
     access: Access,
     name: String,
+    is_compact: bool,
     params: Vec<Var>,
     statements: Vec<Box<dyn Statement>>,
 }
@@ -19,6 +20,7 @@ impl<S: Into<String>> From<S> for Constructor {
             comments: Vec::default(),
             access: Access::default(),
             name: name.into(),
+            is_compact: false,
             params: Vec::default(),
             statements: Vec::default(),
         }
@@ -54,6 +56,31 @@ impl WithName for Constructor {
     }
 }
 
+impl Constructor {
+    //! Compact
+
+    /// Checks if the constructor is the compact constructor of a record.
+    ///
+    /// # Note
+    /// - A compact constructor has no parameter list, so its parameters are not written.
+    #[must_use]
+    pub fn is_compact(&self) -> bool {
+        self.is_compact
+    }
+
+    /// Sets if the constructor is the compact constructor of a record.
+    pub fn set_compact(&mut self, is_compact: bool) {
+        self.is_compact = is_compact;
+    }
+
+    /// Sets if the constructor is the compact constructor of a record.
+    #[must_use]
+    pub fn with_compact(mut self, is_compact: bool) -> Self {
+        self.set_compact(is_compact);
+        self
+    }
+}
+
 impl WithVarParams for Constructor {
     fn params(&self) -> &[Var] {
         self.params.as_slice()
@@ -83,9 +110,12 @@ impl Statement for Constructor {
         b.indent(level);
         self.write_access(b);
         self.write_name(b);
-        b.push('(');
-        self.write_params(b);
-        b.write(") ");
+        if !self.is_compact {
+            b.push('(');
+            self.write_params(b);
+            b.push(')');
+        }
+        b.space();
         self.write_curly_statement_block(b, level);
         b.end_line();
     }
@@ -114,6 +144,19 @@ mod tests {
         assert_eq!(
             c.to_code(),
             "/**\n * Creates a point.\n */\npublic Point(int x, int y) {\n    this.x = x;\n    this.y = y;\n}\n"
+        );
+    }
+
+    #[test]
+    fn compact_constructor() {
+        let c: Constructor = Constructor::from("Range")
+            .with_access(Access::Public)
+            .with_compact(true)
+            .with_param(("start", JavaPrimitive::Int))
+            .with_semi("Objects.checkIndex(start, 10)");
+        assert_eq!(
+            c.to_code(),
+            "public Range {\n    Objects.checkIndex(start, 10);\n}\n"
         );
     }
 }
