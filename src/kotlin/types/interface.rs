@@ -218,6 +218,7 @@ impl Statement for Interface {
             functions: &self.functions,
             companion: self.companion.as_ref(),
             nested_types: &self.nested_types,
+            ..Members::default()
         };
         members.write(b, level);
         b.end_line();

@@ -1,10 +1,10 @@
 use crate::kotlin::types::Members;
 use crate::kotlin::{
-    Access, CommentType, Function, Generic, KotlinType, Modifier, NestedType, Object, Property,
-    WithAccess, WithAnnotations, WithComments, WithCompanion, WithFunctions, WithGenerics,
-    WithModifiers, WithNestedTypes, WithProperties, WithSupertypes,
+    Access, CommentType, Constructor, Function, Generic, KotlinType, Modifier, NestedType, Object,
+    Property, Var, WithAccess, WithAnnotations, WithComments, WithCompanion, WithFunctions,
+    WithGenerics, WithModifiers, WithNestedTypes, WithProperties, WithSupertypes,
 };
-use crate::{CodeBuffer, Statement, WithName};
+use crate::{Block, CodeBuffer, Expression, Statement, WithName};
 use std::collections::BTreeSet;
 
 /// A class declaration.
@@ -16,10 +16,18 @@ pub struct Class {
     name: String,
     generics: Vec<Generic>,
 
+    /// The access level of the primary constructor.
+    constructor_access: Access,
+
     /// The properties of the primary constructor.
     params: Vec<Property>,
+
+    /// The parameters of the primary constructor that aren't properties, after the properties.
+    plain_params: Vec<Var>,
     supertypes: Vec<KotlinType>,
     properties: Vec<Property>,
+    init_blocks: Vec<Block>,
+    constructors: Vec<Constructor>,
     functions: Vec<Function>,
     companion: Option<Object>,
     nested_types: Vec<NestedType>,
@@ -34,9 +42,13 @@ impl<S: Into<String>> From<S> for Class {
             modifiers: BTreeSet::default(),
             name: name.into(),
             generics: Vec::default(),
+            constructor_access: Access::default(),
             params: Vec::default(),
+            plain_params: Vec::default(),
             supertypes: Vec::default(),
             properties: Vec::default(),
+            init_blocks: Vec::default(),
+            constructors: Vec::default(),
             functions: Vec::default(),
             companion: None,
             nested_types: Vec::default(),
@@ -81,17 +93,130 @@ impl Class {
         self
     }
 
+    /// Gets the parameters of the primary constructor that aren't properties.
+    #[must_use]
+    pub fn plain_params(&self) -> &[Var] {
+        self.plain_params.as_slice()
+    }
+
+    /// Adds the parameter that isn't a property to the primary constructor.
+    ///
+    /// # Note
+    /// - It is written after the properties of the primary constructor.
+    pub fn add_plain_param<V>(&mut self, param: V)
+    where
+        V: Into<Var>,
+    {
+        self.plain_params.push(param.into());
+    }
+
+    /// Adds the parameter that isn't a property to the primary constructor.
+    ///
+    /// # Note
+    /// - It is written after the properties of the primary constructor.
+    #[must_use]
+    pub fn with_plain_param<V>(mut self, param: V) -> Self
+    where
+        V: Into<Var>,
+    {
+        self.add_plain_param(param);
+        self
+    }
+
     /// Writes the primary constructor, with each parameter on its own line.
+    ///
+    /// # Note
+    /// - A primary constructor that isn't public is written even without parameters.
     fn write_params(&self, b: &mut CodeBuffer, level: usize) {
-        if !self.params.is_empty() {
+        if self.constructor_access != Access::Public {
+            b.space();
+            self.constructor_access.write(b);
+            b.write("constructor");
+        }
+        if !self.params.is_empty() || !self.plain_params.is_empty() {
             b.push('(');
             b.end_line();
             for param in &self.params {
                 param.write_param(b, level + 1);
             }
+            for param in &self.plain_params {
+                b.indent(level + 1);
+                param.write_param(b);
+                b.push(',');
+                b.end_line();
+            }
             b.indent(level);
             b.push(')');
+        } else if self.constructor_access != Access::Public {
+            b.write("()");
         }
+    }
+}
+
+impl Class {
+    //! Constructors
+
+    /// Gets the access level of the primary constructor.
+    pub fn constructor_access(&self) -> Access {
+        self.constructor_access
+    }
+
+    /// Sets the access level of the primary constructor. (ex: `class Id private constructor()`)
+    pub fn set_constructor_access(&mut self, access: Access) {
+        self.constructor_access = access;
+    }
+
+    /// Sets the access level of the primary constructor. (ex: `class Id private constructor()`)
+    #[must_use]
+    pub fn with_constructor_access(mut self, access: Access) -> Self {
+        self.set_constructor_access(access);
+        self
+    }
+
+    /// Gets the secondary constructors.
+    #[must_use]
+    pub fn constructors(&self) -> &[Constructor] {
+        self.constructors.as_slice()
+    }
+
+    /// Adds the secondary constructor.
+    pub fn add_constructor(&mut self, constructor: Constructor) {
+        self.constructors.push(constructor);
+    }
+
+    /// Adds the secondary constructor.
+    #[must_use]
+    pub fn with_constructor(mut self, constructor: Constructor) -> Self {
+        self.add_constructor(constructor);
+        self
+    }
+}
+
+impl Class {
+    //! Init Blocks
+
+    /// Gets the init blocks.
+    #[must_use]
+    pub fn init_blocks(&self) -> &[Block] {
+        self.init_blocks.as_slice()
+    }
+
+    /// Adds the init block. (ex: `init { require(x > 0) }`)
+    pub fn add_init_block<B>(&mut self, init_block: B)
+    where
+        B: Into<Block>,
+    {
+        self.init_blocks.push(init_block.into());
+    }
+
+    /// Adds the init block. (ex: `init { require(x > 0) }`)
+    #[must_use]
+    pub fn with_init_block<B>(mut self, init_block: B) -> Self
+    where
+        B: Into<Block>,
+    {
+        self.add_init_block(init_block);
+        self
     }
 }
 
@@ -236,6 +361,8 @@ impl Statement for Class {
         self.write_supertypes(b);
         let members: Members = Members {
             properties: &self.properties,
+            init_blocks: &self.init_blocks,
+            constructors: &self.constructors,
             functions: &self.functions,
             companion: self.companion.as_ref(),
             nested_types: &self.nested_types,
@@ -250,7 +377,7 @@ impl Statement for Class {
 mod tests {
     use super::*;
     use crate::WithStatements;
-    use crate::kotlin::Var;
+    use crate::kotlin::WithVarParams;
 
     #[test]
     fn empty_class() {
@@ -304,6 +431,30 @@ mod tests {
         assert_eq!(
             c.to_code(),
             "class Range<T : Comparable<T>>(\n    val start: T,\n    val end: T,\n)\n"
+        );
+    }
+
+    #[test]
+    fn class_with_private_constructor() {
+        let c = Class::from("Id").with_constructor_access(Access::Private);
+        assert_eq!(c.to_code(), "class Id private constructor()\n");
+    }
+
+    #[test]
+    fn class_with_constructors() {
+        let c = Class::from("Point")
+            .with_constructor_access(Access::Private)
+            .with_param(("x", "Float"))
+            .with_plain_param(("normalized", "Unit"))
+            .with_init_block(Block::default().with_literal("check(x)"))
+            .with_constructor(
+                Constructor::default()
+                    .with_param(Var::from(("x", "Float")).with_default_value("0.0f"))
+                    .with_delegation("normalize(x), Unit"),
+            );
+        assert_eq!(
+            c.to_code(),
+            "class Point private constructor(\n    val x: Float,\n    normalized: Unit,\n) {\n    init {\n        check(x)\n    }\n\n    constructor(x: Float = 0.0f) : this(normalize(x), Unit)\n}\n"
         );
     }
 
