@@ -8,7 +8,7 @@ file I/O, or formatting.
 
 ## Dependencies & Features
 
-    code-gen = "0.13.3"
+    code-gen = "0.13.4"
 
 This crate has no dependencies.
 
