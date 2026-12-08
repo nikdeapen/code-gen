@@ -1,10 +1,11 @@
-use crate::java::{CommentType, WithComments};
+use crate::java::{CommentType, WithAnnotations, WithComments};
 use crate::{CodeBuffer, WithName};
 
 /// A constant of an enum declaration.
 #[derive(Clone, Ord, PartialOrd, Eq, PartialEq, Hash, Debug)]
 pub struct EnumConstant {
     comments: Vec<String>,
+    annotations: Vec<String>,
     name: String,
     arguments: Vec<String>,
 }
@@ -13,6 +14,7 @@ impl<S: Into<String>> From<S> for EnumConstant {
     fn from(name: S) -> Self {
         Self {
             comments: Vec::default(),
+            annotations: Vec::default(),
             name: name.into(),
             arguments: Vec::default(),
         }
@@ -29,6 +31,19 @@ impl WithComments for EnumConstant {
         S: Into<String>,
     {
         self.comments.push(comment.into());
+    }
+}
+
+impl WithAnnotations for EnumConstant {
+    fn annotations(&self) -> &[String] {
+        self.annotations.as_slice()
+    }
+
+    fn add_annotation<S>(&mut self, annotation: S)
+    where
+        S: Into<String>,
+    {
+        self.annotations.push(annotation.into());
     }
 }
 
@@ -69,9 +84,15 @@ impl EnumConstant {
 impl EnumConstant {
     //! Write
 
+    /// Checks if the constant is written on one line, without comments or annotations.
+    pub(super) fn is_one_line(&self) -> bool {
+        self.comments.is_empty() && self.annotations.is_empty()
+    }
+
     /// Writes the constant, ended by the `end` that splits it from what follows.
     pub(super) fn write(&self, b: &mut CodeBuffer, level: usize, end: &str) {
         self.write_comments(CommentType::Doc, b, level);
+        self.write_annotations(b, level);
         b.indent(level);
         self.write_name(b);
         if let Some((first, rest)) = self.arguments.split_first() {
@@ -102,6 +123,12 @@ mod tests {
     #[test]
     fn simple_constant() {
         assert_eq!(write(EnumConstant::from("RED"), ","), "    RED,\n");
+    }
+
+    #[test]
+    fn annotated_constant() {
+        let constant: EnumConstant = EnumConstant::from("RED").with_annotation("Deprecated");
+        assert_eq!(write(constant, ","), "    @Deprecated\n    RED,\n");
     }
 
     #[test]

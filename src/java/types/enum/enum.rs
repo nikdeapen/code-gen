@@ -123,7 +123,7 @@ impl Enum {
             for (index, constant) in rest.iter().enumerate() {
                 constant.write(b, level, ",");
                 let next: &EnumConstant = rest.get(index + 1).unwrap_or(last);
-                if !(constant.comments().is_empty() && next.comments().is_empty()) {
+                if !(constant.is_one_line() && next.is_one_line()) {
                     b.end_line();
                 }
             }

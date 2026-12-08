@@ -1,7 +1,7 @@
 use crate::java::types::Members;
 use crate::java::{
-    Access, CommentType, Function, JavaType, Modifier, NestedType, SignatureDec, WithAccess,
-    WithAnnotations, WithComments, WithFunctions, WithModifiers, WithNestedTypes,
+    Access, CommentType, Field, Function, JavaType, Modifier, NestedType, SignatureDec, WithAccess,
+    WithAnnotations, WithComments, WithFields, WithFunctions, WithModifiers, WithNestedTypes,
 };
 use crate::{CodeBuffer, Expression, IsEmpty, Statement, WithName};
 use std::collections::BTreeSet;
@@ -123,6 +123,19 @@ impl Interface {
     }
 }
 
+impl WithFields for Interface {
+    fn fields(&self) -> &[Field] {
+        self.members.fields.as_slice()
+    }
+
+    fn add_field<F>(&mut self, field: F)
+    where
+        F: Into<Field>,
+    {
+        self.members.fields.push(field.into());
+    }
+}
+
 impl Interface {
     //! Signature Decs
 
@@ -203,7 +216,9 @@ impl Statement for Interface {
 mod tests {
     use super::*;
     use crate::WithStatements;
-    use crate::java::{JavaPrimitive, Record, Signature, WithImplements, WithResult};
+    use crate::java::{
+        Field, JavaPrimitive, Record, Signature, WithFields, WithImplements, WithResult,
+    };
 
     #[test]
     fn empty_interface() {
@@ -248,6 +263,17 @@ mod tests {
         assert_eq!(
             b.peek(),
             "    interface Shape {\n        int tagNumber();\n\n        default boolean isKnown() {\n            return this.tagNumber() != 0;\n        }\n\n        record Circle() implements Shape {}\n    }\n"
+        );
+    }
+
+    #[test]
+    fn interface_with_constants() {
+        let i: Interface = Interface::from("Color")
+            .with_field(Field::from(("RED", "Color")).with_initializer("Known.RED"))
+            .with_signature_dec(Signature::from("tagNumber").with_result(JavaPrimitive::Int));
+        assert_eq!(
+            i.to_code(),
+            "interface Color {\n    Color RED = Known.RED;\n    int tagNumber();\n}\n"
         );
     }
 }
