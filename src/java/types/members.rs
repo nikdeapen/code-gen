@@ -7,7 +7,7 @@ use crate::{CodeBuffer, IsEmpty, Statement};
 ///
 /// # Note
 /// - They are written in the order of the fields here.
-/// - A blank line splits two members, unless both are fields or signature decs with no comments.
+/// - A blank line splits two members, unless both are fields or signature decs on one line.
 #[derive(Default)]
 pub(super) struct Members {
     pub(super) fields: Vec<Field>,
@@ -31,7 +31,9 @@ impl Members {
             members.push((constructor, false));
         }
         for signature_dec in &self.signature_decs {
-            members.push((signature_dec, signature_dec.comments().is_empty()));
+            let is_one_line: bool =
+                signature_dec.comments().is_empty() && signature_dec.annotations().is_empty();
+            members.push((signature_dec, is_one_line));
         }
         for function in &self.functions {
             members.push((function, false));
@@ -112,6 +114,16 @@ mod tests {
             members.to_code(),
             "int x();\nint y();\n\n/**\n * Gets the z.\n */\nint z();\n"
         );
+    }
+
+    #[test]
+    fn annotated_signature_decs_have_a_blank_line() {
+        let mut members: Members = Members::default();
+        members.signature_decs.push(SignatureDec::from("x"));
+        members
+            .signature_decs
+            .push(SignatureDec::from("y").with_annotation("Deprecated"));
+        assert_eq!(members.to_code(), "void x();\n\n@Deprecated\nvoid y();\n");
     }
 
     #[test]
