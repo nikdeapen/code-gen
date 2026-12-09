@@ -1,4 +1,6 @@
-use crate::kotlin::{CommentType, Modifier, Signature, WithComments, WithModifiers, WithSignature};
+use crate::kotlin::{
+    CommentType, Modifier, Signature, WithAnnotations, WithComments, WithModifiers, WithSignature,
+};
 use crate::{CodeBuffer, Statement};
 use std::collections::BTreeSet;
 
@@ -6,6 +8,7 @@ use std::collections::BTreeSet;
 #[derive(Clone, Ord, PartialOrd, Eq, PartialEq, Hash, Debug)]
 pub struct SignatureDec {
     comments: Vec<String>,
+    annotations: Vec<String>,
     modifiers: BTreeSet<Modifier>,
     signature: Signature,
 }
@@ -14,6 +17,7 @@ impl<S: Into<Signature>> From<S> for SignatureDec {
     fn from(signature: S) -> Self {
         Self {
             comments: Vec::default(),
+            annotations: Vec::default(),
             modifiers: BTreeSet::default(),
             signature: signature.into(),
         }
@@ -30,6 +34,19 @@ impl WithComments for SignatureDec {
         S: Into<String>,
     {
         self.comments.push(comment.into());
+    }
+}
+
+impl WithAnnotations for SignatureDec {
+    fn annotations(&self) -> &[String] {
+        self.annotations.as_slice()
+    }
+
+    fn add_annotation<S>(&mut self, annotation: S)
+    where
+        S: Into<String>,
+    {
+        self.annotations.push(annotation.into());
     }
 }
 
@@ -52,6 +69,7 @@ impl WithSignature for SignatureDec {
 impl Statement for SignatureDec {
     fn write(&self, b: &mut CodeBuffer, level: usize) {
         self.write_comments(CommentType::Doc, b, level);
+        self.write_annotations(b, level);
         b.indent(level);
         self.write_modifiers(b);
         b.write("fun ");
@@ -85,6 +103,17 @@ mod tests {
         assert_eq!(
             b.peek(),
             "    /**\n     * Greets the name.\n     */\n    suspend fun greet(name: String): String\n"
+        );
+    }
+
+    #[test]
+    fn signature_dec_with_annotations() {
+        let s = SignatureDec::from(Signature::from("greet").with_result("String"))
+            .with_annotation("Deprecated(\"Use hello.\")")
+            .with_annotation("Throws(ServiceException::class)");
+        assert_eq!(
+            s.to_code(),
+            "@Deprecated(\"Use hello.\")\n@Throws(ServiceException::class)\nfun greet(): String\n"
         );
     }
 }
