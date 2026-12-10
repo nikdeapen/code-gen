@@ -1,7 +1,7 @@
 use crate::rust::CommentType::OuterLineDoc;
 use crate::rust::{
-    Access, Function, RustType, SignatureDec, WithAccess, WithAttributes, WithComments,
-    WithFunctions, WithTraitFunctions,
+    Access, AssociatedType, Function, RustType, SignatureDec, WithAccess, WithAttributes,
+    WithComments, WithFunctions, WithTraitFunctions,
 };
 use crate::{CodeBuffer, Expression, IsEmpty, Statement, WithName};
 
@@ -12,6 +12,7 @@ pub struct Trait {
     access: Access,
     name: String,
     supertraits: Vec<RustType>,
+    associated_types: Vec<AssociatedType>,
     signature_decs: Vec<SignatureDec>,
     functions: Vec<Function>,
 }
@@ -24,6 +25,7 @@ impl<S: Into<String>> From<S> for Trait {
             access: Access::default(),
             name: name.into(),
             supertraits: Vec::default(),
+            associated_types: Vec::default(),
             signature_decs: Vec::default(),
             functions: Vec::default(),
         }
@@ -115,6 +117,34 @@ impl Trait {
     }
 }
 
+impl Trait {
+    //! Associated Types
+
+    /// Gets the associated types.
+    #[must_use]
+    pub fn associated_types(&self) -> &[AssociatedType] {
+        self.associated_types.as_slice()
+    }
+
+    /// Adds the associated type.
+    pub fn add_associated_type<T>(&mut self, associated_type: T)
+    where
+        T: Into<AssociatedType>,
+    {
+        self.associated_types.push(associated_type.into());
+    }
+
+    /// Adds the associated type.
+    #[must_use]
+    pub fn with_associated_type<T>(mut self, associated_type: T) -> Self
+    where
+        T: Into<AssociatedType>,
+    {
+        self.add_associated_type(associated_type);
+        self
+    }
+}
+
 impl WithTraitFunctions for Trait {
     fn signature_decs(&self) -> &[SignatureDec] {
         self.signature_decs.as_slice()
@@ -143,7 +173,9 @@ impl WithFunctions for Trait {
 
 impl IsEmpty for Trait {
     fn is_empty(&self) -> bool {
-        self.functions.is_empty() && self.signature_decs.is_empty()
+        self.associated_types.is_empty()
+            && self.functions.is_empty()
+            && self.signature_decs.is_empty()
     }
 }
 
@@ -162,6 +194,10 @@ impl Statement for Trait {
             b.end_line();
         } else {
             b.end_line();
+            for associated_type in self.associated_types() {
+                b.end_line();
+                associated_type.write(b, level + 1);
+            }
             for function in self.signature_decs() {
                 b.end_line();
                 function.write(b, level + 1);
@@ -216,6 +252,19 @@ mod tests {
         assert_eq!(
             t.to_code(),
             "pub trait Greet {\n\n    fn greet(&self) -> String;\n}\n"
+        );
+    }
+
+    #[test]
+    fn trait_with_associated_type() {
+        let t = Trait::from("Greet")
+            .with_associated_type(AssociatedType::from("Context").with_bound("Sync"))
+            .with_signature_dec(SignatureDec::from(
+                Signature::from("greet").with_receiver(Receiver::Borrowed),
+            ));
+        assert_eq!(
+            t.to_code(),
+            "trait Greet {\n\n    type Context: Sync;\n\n    fn greet(&self);\n}\n"
         );
     }
 
