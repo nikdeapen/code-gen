@@ -1,11 +1,12 @@
 use crate::cpp::{CppType, Var, WithCppType};
 use crate::{CodeBuffer, Expression, WithName};
 
-/// A template parameter. (ex: `typename T`, `std::size_t N` or `std::integral T`)
+/// A template parameter. (ex: `typename T`, `std::size_t N`, `std::integral T` or `typename T = int`)
 #[derive(Clone, Ord, PartialOrd, Eq, PartialEq, Hash, Debug)]
 pub struct Generic {
     name: String,
     kind: Option<CppType>,
+    default: Option<CppType>,
 }
 
 impl From<&str> for Generic {
@@ -16,7 +17,11 @@ impl From<&str> for Generic {
 
 impl From<String> for Generic {
     fn from(name: String) -> Self {
-        Self { name, kind: None }
+        Self {
+            name,
+            kind: None,
+            default: None,
+        }
     }
 }
 
@@ -25,6 +30,7 @@ impl From<Var> for Generic {
         Self {
             name: var.name().to_string(),
             kind: Some(var.cpp_type().clone()),
+            default: None,
         }
     }
 }
@@ -43,6 +49,34 @@ impl Generic {
     }
 }
 
+impl Generic {
+    //! Default
+
+    /// Gets the optional default.
+    #[must_use]
+    pub fn default(&self) -> Option<&CppType> {
+        self.default.as_ref()
+    }
+
+    /// Sets the `default`.
+    pub fn set_default<T>(&mut self, default: T)
+    where
+        T: Into<CppType>,
+    {
+        self.default = Some(default.into());
+    }
+
+    /// Sets the `default`.
+    #[must_use]
+    pub fn with_default<T>(mut self, default: T) -> Self
+    where
+        T: Into<CppType>,
+    {
+        self.set_default(default);
+        self
+    }
+}
+
 impl WithName for Generic {
     fn name(&self) -> &str {
         self.name.as_str()
@@ -57,6 +91,10 @@ impl Expression for Generic {
         }
         b.space();
         self.write_name(b);
+        if let Some(default) = &self.default {
+            b.write(" = ");
+            default.write(b);
+        }
     }
 }
 
@@ -74,6 +112,13 @@ mod tests {
     fn generic_with_value_kind() {
         let generic = Generic::from(Var::from(("N", "std::size_t")));
         assert_eq!(generic.to_code(), "std::size_t N");
+    }
+
+    #[test]
+    fn generic_with_default() {
+        let generic = Generic::from("T").with_default("std::monostate");
+        assert_eq!(generic.to_code(), "typename T = std::monostate");
+        assert_eq!(generic.default(), Some(&CppType::from("std::monostate")));
     }
 
     #[test]
